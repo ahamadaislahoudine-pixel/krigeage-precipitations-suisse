@@ -1,0 +1,5 @@
+"methode","MSE_test","Q2"
+"Krigeage initial (100 stations)",3175.39,0.743
+"a) Maximisation de mindist (aléatoire)",6443.92,0.483
+"b) Algorithme WSP",4811.87,0.617
+"c) Coffee-house design",4184.73,0.656
