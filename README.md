@@ -26,16 +26,16 @@ La pluie est forte à l'ouest, au nord et au sud des Alpes (Tessin), plus faible
 
 On modélise la pluie comme une fonction aléatoire $Z(x)$ stationnaire. Sa dépendance spatiale se mesure par le **variogramme**, la demi-variance de l'écart entre deux points distants de $h$ :
 
-$$\gamma(h) = \frac{1}{2}\,\mathbb{E}\big[(Z(x+h) - Z(x))^2\big]$$
+$$\gamma(h) = \frac{1}{2}\mathbb{E}\big[(Z(x+h) - Z(x))^2\big]$$
 
 Il s'estime à partir des paires de stations (estimateur de Matheron), en regroupant les distances par classes :
 
-$$\hat{\gamma}(h_k) = \frac{1}{2\,|N(h_k)|} \sum_{(i,j) \in N(h_k)} (z_i - z_j)^2$$
+$$\hat{\gamma}(h_k) = \frac{1}{2|N(h_k)|} \sum_{(i,j) \in N(h_k)} (z_i - z_j)^2$$
 
-Deux modèles sont ajustés par **moindres carrés pondérés** par le nombre de paires, en minimisant $\sum_k |N(h_k)|\,(\hat{\gamma}(h_k) - \gamma_\theta(h_k))^2$ :
+Deux modèles sont ajustés par **moindres carrés pondérés** par le nombre de paires, en minimisant $\sum_k |N(h_k)|(\hat{\gamma}(h_k) - \gamma_\theta(h_k))^2$ :
 
 - **sphérique** : $\gamma(h) = c\left(\frac{3h}{2a} - \frac{h^3}{2a^3}\right)$ si $h \le a$, et $\gamma(h) = c$ au-delà ;
-- **exponentiel** : $\gamma(h) = c\,(1 - e^{-h/a})$, de portée pratique $3a$.
+- **exponentiel** : $\gamma(h) = c(1 - e^{-h/a})$, de portée pratique $3a$.
 
 ![Variogramme expérimental et modèles ajustés](figures/B_variogramme_modeles.png)
 
@@ -50,11 +50,11 @@ Le modèle sphérique s'ajuste mieux : il monte presque linéairement près de l
 
 Le krigeage prédit la pluie en un point $x_0$ par une combinaison linéaire des observations :
 
-$$\hat{Z}(x_0) = \sum_{i=1}^{n} \lambda_i\, Z(x_i), \qquad \sum_{i=1}^{n} \lambda_i = 1$$
+$$\hat{Z}(x_0) = \sum_{i=1}^{n} \lambda_i Z(x_i), \qquad \sum_{i=1}^{n} \lambda_i = 1$$
 
 Les poids sont ceux qui **minimisent la variance de l'erreur** sous la contrainte de non-biais. Avec un multiplicateur de Lagrange $\mu$, ils sont solution du système linéaire :
 
-$$\sum_{j=1}^{n} \lambda_j\, \gamma(x_i - x_j) + \mu = \gamma(x_i - x_0), \quad i = 1, \dots, n$$
+$$\sum_{j=1}^{n} \lambda_j \gamma(x_i - x_j) + \mu = \gamma(x_i - x_0), \quad i = 1, \dots, n$$
 
 La carte en tête de page est obtenue sur une grille de 151 × 151 points. Les stations proches pèsent plus, et le variogramme décide de combien.
 
@@ -62,7 +62,7 @@ La carte en tête de page est obtenue sur une grille de 151 × 151 points. Les s
 
 Le krigeage donne aussi, en chaque point, la variance de l'erreur commise :
 
-$$\sigma_K^2(x_0) = \sum_{i=1}^{n} \lambda_i\, \gamma(x_i - x_0) + \mu$$
+$$\sigma_K^2(x_0) = \sum_{i=1}^{n} \lambda_i \gamma(x_i - x_0) + \mu$$
 
 ![Écart-type de krigeage](figures/D_carte_ecart_type.png)
 
