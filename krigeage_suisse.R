@@ -3,8 +3,6 @@
 #
 # Auteur : Islahoudine Ahamada
 # Master 1 Mathématiques Ingénierie - Université Côte d'Azur - 2026
-# Sujet : atelier de B. Iooss (inspiré du Manuel d'analyse spatiale de l'INSEE,
-#         chapitre 5, J.-M. Floch)
 #
 # Données : jeu SIC du package geoR (pluie du 8 mai 1986, 467 stations)
 #   - sic.100 : 100 stations d'apprentissage
@@ -226,3 +224,164 @@ synthese <- data.frame(
 )
 print(synthese, row.names = FALSE)
 write.csv(synthese, "resultats/synthese.csv", row.names = FALSE)
+
+# ---- 7. Figures de synthèse ----------------------------------------------------
+# Graphiques présentés dans le README : structure spatiale, estimation,
+# incertitude et validation.
+
+modele <- c(15000, 70)                     # modèle sphérique retenu (palier, portée)
+ctrl_modele <- krige.control(cov.model = "spherical", cov.pars = modele)
+sans_msg <- output.control(messages = FALSE)
+pal_sd <- colorRampPalette(c("white", "khaki1", "orange", "darkred"))
+
+# Krigeage sur toute la grille ; les points hors de Suisse sont mis à NA pour les cartes
+# Grille plus fine que celle de la partie 4 (151 x 151) pour des cartes lisibles
+gx <- seq(0, 350, length.out = 151); gy <- seq(0, 220, length.out = 151)
+grille_fine <- expand.grid(gx, gy)
+dedans <- sp::point.in.polygon(grille_fine[, 1], grille_fine[, 2],
+                               sic.borders[, 1], sic.borders[, 2]) > 0
+krige_grille <- function(donnees) {
+  kc <- krige.conv(donnees, loc = grille_fine, krige = ctrl_modele, output = sans_msg)
+  list(pred = matrix(ifelse(dedans, kc$predict, NA), 151, 151),
+       sd = matrix(ifelse(dedans, sqrt(kc$krige.var), NA), 151, 151))
+}
+
+# Carte : image + isolignes + frontière + stations
+carte <- function(z, stations, titre, pal, zlim = range(z, na.rm = TRUE), iso = TRUE) {
+  image(gx, gy, z, col = pal(30), zlim = zlim, asp = 1, xlab = "X (km)", ylab = "Y (km)",
+        main = titre)
+  if (iso) contour(gx, gy, z, add = TRUE, col = "grey25", labcex = 0.6, nlevels = 8)
+  polygon(sic.borders, border = "grey20", lwd = 1.5)
+  points(stations$coords, pch = 21, bg = "white", cex = 0.7)
+}
+
+# Légende en barre de couleur à droite
+barre <- function(pal, zlim, titre) {
+  par(mar = c(5, 0.5, 3, 4))
+  z <- seq(zlim[1], zlim[2], length.out = 30)
+  image(1, z, matrix(z, nrow = 1), col = pal(30), axes = FALSE, xlab = "", ylab = "")
+  axis(4, las = 1, cex.axis = 0.8); mtext(titre, side = 3, line = 0.5, cex = 0.75)
+}
+
+# 7.1 Les 467 stations, colorées par la pluie mesurée
+sauver_png("A_carte_stations.png", {
+  par(mar = c(4, 4, 3, 11), xpd = TRUE)
+  niveaux <- cut(sic.all$data, breaks = c(-1, 50, 100, 150, 200, 300, 600))
+  couleurs <- palette_pluie(6)[niveaux]
+  test <- !(paste(sic.all$coords[, 1], sic.all$coords[, 2]) %in%
+              paste(sic.100$coords[, 1], sic.100$coords[, 2]))
+  plot(sic.all$coords, type = "n", asp = 1, xlab = "X (km)", ylab = "Y (km)",
+       main = "Les 467 stations et la pluie du 8 mai 1986")
+  polygon(sic.borders, col = "grey97", border = "grey40")
+  points(sic.all$coords[test, ], pch = 21, bg = couleurs[test], cex = 1)
+  points(sic.all$coords[!test, ], pch = 24, bg = couleurs[!test], cex = 1.3)
+  legend("topright", inset = c(-0.25, 0), title = "pluie (1/10 mm)",
+         legend = c("0 à 50", "50 à 100", "100 à 150", "150 à 200", "200 à 300", "> 300"),
+         pt.bg = palette_pluie(6), pch = 21, cex = 0.8, bty = "n")
+  legend("right", inset = c(-0.2, 0), title = "stations", legend = c("apprentissage (100)", "test (367)"),
+         pch = c(24, 21), cex = 0.8, bty = "n")
+}, largeur = 1400, hauteur = 850)
+
+# 7.2 Variogramme expérimental et modèles ajustés
+sauver_png("B_variogramme_modeles.png", {
+  par(mar = c(4.5, 4.5, 3, 1))
+  taille <- 0.6 + 2 * vario_exp_bin$n / max(vario_exp_bin$n)   # taille ∝ nombre de paires
+  plot(vario_exp_bin$u, vario_exp_bin$v, pch = 21, bg = "grey70", cex = taille,
+       xlim = c(0, max(vario_exp_bin$u)), ylim = c(0, 25000),
+       xlab = "distance h (km)", ylab = expression(hat(gamma)(h)),
+       main = "Variogramme expérimental et modèles ajustés (moindres carrés pondérés)")
+  lines(fit_sphe, col = "#2166ac", lwd = 2.5)
+  lines(fit_expo, col = "#d6604d", lwd = 2.5, lty = 2)
+  palier <- fit_sphe$nugget + fit_sphe$cov.pars[1]
+  abline(h = palier, col = "grey50", lty = 3)
+  segments(fit_sphe$cov.pars[2], 0, fit_sphe$cov.pars[2], palier, col = "grey50", lty = 3)
+  text(fit_sphe$cov.pars[2], 800, sprintf("portée a = %.0f km", fit_sphe$cov.pars[2]),
+       pos = 4, cex = 0.85)
+  text(max(vario_exp_bin$u) * 0.75, palier, sprintf("palier = %.0f", palier), pos = 3, cex = 0.85)
+  legend("bottomright", bty = "n", cex = 0.85,
+         legend = c(sprintf("sphérique : palier %.0f, portée %.0f km, critère %.2e",
+                            fit_sphe$cov.pars[1], fit_sphe$cov.pars[2], fit_sphe$value),
+                    sprintf("exponentiel : palier %.0f, portée pratique %.0f km, critère %.2e",
+                            fit_expo$cov.pars[1], 3 * fit_expo$cov.pars[2], fit_expo$value),
+                    "taille des points : nombre de paires"),
+         col = c("#2166ac", "#d6604d", NA), lty = c(1, 2, NA), lwd = 2.5)
+}, largeur = 1300, hauteur = 800)
+
+# 7.3 et 7.4 Carte de krigeage et carte de l'écart-type de krigeage (100 stations)
+k100 <- krige_grille(sic.100)
+sauver_png("C_carte_krigeage.png", {
+  layout(matrix(1:2, 1), widths = c(6, 1)); par(mar = c(5, 4, 3, 1))
+  carte(k100$pred, sic.100, "Pluie estimée par krigeage ordinaire (100 stations)", palette_pluie)
+  barre(palette_pluie, range(k100$pred, na.rm = TRUE), "1/10 mm")
+}, largeur = 1250, hauteur = 800)
+sauver_png("D_carte_ecart_type.png", {
+  layout(matrix(1:2, 1), widths = c(6, 1)); par(mar = c(5, 4, 3, 1))
+  carte(k100$sd, sic.100, "Incertitude : écart-type de krigeage (100 stations)", pal_sd)
+  barre(pal_sd, range(k100$sd, na.rm = TRUE), "1/10 mm")
+}, largeur = 1250, hauteur = 800)
+
+# 7.5 Validation croisée « leave-one-out » sur les 100 stations
+xv <- xvalid(sic.100, model = krige.control(cov.model = "spherical", cov.pars = modele),
+             messages = FALSE)
+err <- xv$error                     # données - prédiction
+err_std <- xv$std.error             # erreur / écart-type de krigeage
+stats_xv <- c(ME = mean(err), RMSE = sqrt(mean(err^2)),
+              Q2 = 1 - mean(err^2) / var(sic.100$data),
+              moy_err_std = mean(err_std), moy_err_std2 = mean(err_std^2))
+print(round(stats_xv, 3))
+write.csv(data.frame(indicateur = names(stats_xv), valeur = round(stats_xv, 3)),
+          "resultats/validation_croisee.csv", row.names = FALSE)
+
+sauver_png("E_validation_croisee.png", {
+  par(mfrow = c(1, 3), mar = c(4.5, 4.5, 3, 1))
+  plot(xv$data, xv$predicted, pch = 21, bg = "grey70", asp = 1,
+       xlab = "pluie observée", ylab = "pluie prédite (station retirée)",
+       main = sub("\\.", ",", sprintf("Observé / prédit (Q² = %.2f)", stats_xv["Q2"])))
+  abline(0, 1, col = "red", lwd = 2)
+  hist(err_std, breaks = 15, freq = FALSE, col = "grey85", border = "white",
+       xlab = "erreur / écart-type de krigeage", ylab = "densité",
+       main = "Erreurs standardisées")
+  curve(dnorm(x), add = TRUE, col = "#2166ac", lwd = 2)
+  legend("topright", bty = "n", cex = 0.85, lty = 1, col = "#2166ac", lwd = 2,
+         legend = sub("\\.", ",", c("loi N(0, 1)", sprintf("moyenne %.2f", stats_xv["moy_err_std"]),
+                    sprintf("moyenne des carrés %.2f", stats_xv["moy_err_std2"]))))
+  plot(sic.100$coords, type = "n", asp = 1, xlab = "X (km)", ylab = "Y (km)",
+       main = "Erreurs dans l'espace")
+  polygon(sic.borders, col = "grey97", border = "grey40")
+  points(sic.100$coords, pch = 21, cex = 0.5 + 2.5 * abs(err) / max(abs(err)),
+         bg = ifelse(err > 0, "#d6604d", "#2166ac"))
+  legend("topright", bty = "n", cex = 0.8, pt.bg = c("#d6604d", "#2166ac"), pch = 21,
+         legend = c("sous-estimée", "surestimée"))
+}, largeur = 1600, hauteur = 600)
+
+# 7.6 Réseau de 100 stations contre réseau optimisé de 45 stations (coffee-house)
+jeu_c <- separer(sel_c)
+k45 <- krige_grille(jeu_c$sel)
+lim_pred <- range(c(k100$pred, k45$pred), na.rm = TRUE)
+lim_sd <- range(c(k100$sd, k45$sd), na.rm = TRUE)
+sauver_png("F_comparaison_reseaux.png", {
+  layout(matrix(1:6, 2, byrow = TRUE), widths = c(5, 5, 1))
+  par(mar = c(4.5, 4, 3, 1))
+  carte(k100$pred, sic.100, "Estimation, 100 stations", palette_pluie, lim_pred, FALSE)
+  carte(k45$pred, jeu_c$sel, "Estimation, 45 stations (coffee-house)", palette_pluie, lim_pred, FALSE)
+  barre(palette_pluie, lim_pred, "pluie")
+  par(mar = c(4.5, 4, 3, 1))
+  carte(k100$sd, sic.100, "Écart-type de krigeage, 100 stations", pal_sd, lim_sd, FALSE)
+  carte(k45$sd, jeu_c$sel, "Écart-type de krigeage, 45 stations", pal_sd, lim_sd, FALSE)
+  barre(pal_sd, lim_sd, "écart-type")
+}, largeur = 1500, hauteur = 1000)
+
+sauver_png("G_scores_reseaux.png", {
+  par(mar = c(4.5, 15, 3, 2))
+  q2 <- rev(synthese$Q2)
+  noms <- rev(c("100 stations (référence)", "45 stations : mindist", "45 stations : WSP",
+                "45 stations : coffee-house"))
+  b <- barplot(q2, names.arg = noms, horiz = TRUE, las = 1, xlim = c(0, 0.85),
+               col = rev(c("grey40", "#d6604d", "#f4a582", "#2166ac")), border = NA,
+               xlab = "Q² sur les stations de test", main = "Qualité de la carte selon le réseau")
+  text(q2, b, sub("\\.", ",", sprintf("%.3f", q2)), pos = 4, cex = 0.9)
+}, largeur = 1100, hauteur = 550)
+
+cat("Écart-type moyen sur la Suisse : 100 stations =",
+    round(mean(k100$sd, na.rm = TRUE)), "; 45 stations =",
+    round(mean(k45$sd, na.rm = TRUE)), "\n")
